@@ -962,15 +962,14 @@
     }, { passive: true });
   }
 
-  // ==== Telegram-інтеграція форми ====
-  // 1. Створіть бота через @BotFather в Telegram -> отримаєте TELEGRAM_BOT_TOKEN.
-  // 2. Напишіть боту будь-яке повідомлення, потім відкрийте в браузері:
-  //    https://api.telegram.org/bot<ВАШ_ТОКЕН>/getUpdates
-  //    і знайдіть там "chat":{"id": ...} — це і є TELEGRAM_CHAT_ID.
-  //    (Або скористайтесь ботом @userinfobot / @getmyid_bot, щоб дізнатись chat_id менеджера/групи.)
-  // 3. Вставте значення нижче замість заглушок.
-  const TELEGRAM_BOT_TOKEN = "ВАШ_ТОКЕН_БОТА";
-  const TELEGRAM_CHAT_ID = "ВАШ_CHAT_ID";
+  // ==== Telegram-інтеграція форми (через Cloudflare Worker) ====
+  // Токен бота і chat_id ТУТ НЕ ЗБЕРІГАЮТЬСЯ — вони живуть тільки на сервері
+  // Cloudflare Worker (як "секрети"), тому у вихідному коді сайту й у мережевих
+  // запитах браузера відвідувача їх ніде не видно.
+  //
+  // Після деплою Worker (див. інструкцію "cloudflare-worker-instrukciya.md")
+  // вставте сюди його адресу — вигляд типу https://kontur-form.ВАШ_НІК.workers.dev
+  const WORKER_URL = "https://3dkontur-orders.a-s-philosof.workers.dev/";
 
   const form = document.getElementById('orderForm');
   form.addEventListener('submit', async (e) => {
@@ -981,26 +980,24 @@
     const type = document.getElementById('f-type').value;
     const desc = document.getElementById('f-desc').value.trim();
 
-    const text =
-      "Нова заявка з сайту 3D KONTUR STUDIO%0A" +
-      "Ім'я: " + name + "%0A" +
-      "Контакт: " + contact + "%0A" +
-      "Тип послуги: " + type + "%0A" +
-      "Опис: " + (desc || "—");
-
     const submitBtn = form.querySelector('button[type="submit"]');
     const originalLabel = submitBtn.textContent;
     submitBtn.disabled = true;
     submitBtn.textContent = "Надсилаємо…";
 
     try {
-      const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage?chat_id=${TELEGRAM_CHAT_ID}&text=${text}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error("Telegram API error");
+      const res = await fetch(WORKER_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, contact, type, description: desc }),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok || !result.ok) throw new Error(result.error || "worker_error");
+
       alert("Дякуємо! Заявку надіслано менеджеру, ми скоро з вами зв'яжемось.");
       form.reset();
     } catch (err) {
-      alert("Не вдалося надіслати заявку. Перевірте TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID у коді сайту, або напишіть менеджеру напряму в Telegram.");
+      alert("Не вдалося надіслати заявку. Спробуйте ще раз трохи пізніше, або напишіть менеджеру напряму в Telegram.");
       console.error(err);
     } finally {
       submitBtn.disabled = false;
